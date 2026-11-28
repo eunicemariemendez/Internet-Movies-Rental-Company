@@ -2,48 +2,47 @@
 File name: MovieForm.tsx
 Author: Eunice Mendez
 Date: November 23, 2026
+Updated by: Rupinder Kaur on November 28, 2026
 
-Overview: This file shows the form for adding a movie.
-Inputs: It gets one prop from MovieBoard, onAdd. The user types the title, the actors (with commas) and the release year.
-Processing: When Save movie is clicked, React Hook Form checks the three boxes with the schema from schemas/movie.ts. If everything is
-fine, it splits the actors into a list, sends the new movie to MovieBoard with onAdd and clears the boxes.
-Output: It shows a red message under any box that is wrong. If everything is fine, the boxes are cleared and the new movie is added
-by MovieBoard.
+This file displays the form for adding a movie.
+It receives an onAdd callback and collects the title, actors, and release year.
+It validates the inputs, converts the actor names into an array, and waits for MovieBoard to confirm the save.
+It shows validation errors beside the fields and clears the form after a successful save.
 */
 
 "use client";
 
-import { useForm, SubmitHandler } from "react-hook-form";
+import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { movieSchema, type MovieInputs } from "@/schemas/movie";
+import { movieSchema, splitActors, type MovieInputs } from "@/schemas/movie";
 
-// describe the props received from MovieBoard
+// MovieBoard returns true after the API confirms the movie was saved.
 interface MovieFormProps {
-  onAdd: (title: string, actors: string[], release_year: number) => void;
+  onAdd: (
+    title: string,
+    actors: string[],
+    release_year: number,
+  ) => Promise<boolean>;
 }
 
 const MovieForm = ({ onAdd }: MovieFormProps) => {
-  // the form and the schema is the rules, defaultValues is where each box starts
+  // Start with empty fields and validate them using the movie schema.
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<MovieInputs>({
     resolver: zodResolver(movieSchema),
     defaultValues: { title: "", actors: "", release_year: undefined },
   });
 
-  // only runs when every rule in the schema has passed
-  const onSubmit: SubmitHandler<MovieInputs> = (data) => {
-    // turns "Tom Hanks, Tim Allen" into ["Tom Hanks", "Tim Allen"]
-    const actorList = data.actors
-      .split(",")
-      .map((name) => name.trim())
-      .filter((name) => name !== "");
+  // Send valid inputs to MovieBoard and clear the form after a successful save.
+  const onSubmit: SubmitHandler<MovieInputs> = async (data) => {
+    const actorList = splitActors(data.actors);
+    const saved = await onAdd(data.title, actorList, data.release_year);
 
-    onAdd(data.title, actorList, data.release_year);
-    reset();
+    if (saved) reset();
   };
 
   return (
@@ -53,9 +52,12 @@ const MovieForm = ({ onAdd }: MovieFormProps) => {
     >
       <h2 className="mb-4 text-lg font-bold">Add a movie</h2>
 
-      {/* title box */}
-      <label className="mb-1 block text-sm font-medium">Title</label>
+      {/* Movie title and its validation message. */}
+      <label htmlFor="add-movie-title" className="mb-1 block text-sm font-medium">
+        Title
+      </label>
       <input
+        id="add-movie-title"
         {...register("title")}
         placeholder="Inception"
         className="w-full rounded-lg border border-neutral-300 px-4 py-2 focus:border-red-600 focus:outline-none"
@@ -64,11 +66,12 @@ const MovieForm = ({ onAdd }: MovieFormProps) => {
         <p className="mt-1 text-sm text-red-600">{errors.title.message}</p>
       )}
 
-      {/* actors box */}
-      <label className="mb-1 mt-4 block text-sm font-medium">
+      {/* Actor names are entered as a comma-separated list. */}
+      <label htmlFor="add-movie-actors" className="mb-1 mt-4 block text-sm font-medium">
         Actors (separate with commas)
       </label>
       <input
+        id="add-movie-actors"
         {...register("actors")}
         placeholder="Leonardo DiCaprio, Elliot Page"
         className="w-full rounded-lg border border-neutral-300 px-4 py-2 focus:border-red-600 focus:outline-none"
@@ -77,11 +80,12 @@ const MovieForm = ({ onAdd }: MovieFormProps) => {
         <p className="mt-1 text-sm text-red-600">{errors.actors.message}</p>
       )}
 
-      {/* release year box valueAsNumber turns the text into a number */}
-      <label className="mb-1 mt-4 block text-sm font-medium">
+      {/* Convert the release year to a number before validation. */}
+      <label htmlFor="add-movie-year" className="mb-1 mt-4 block text-sm font-medium">
         Release year
       </label>
       <input
+        id="add-movie-year"
         type="number"
         {...register("release_year", { valueAsNumber: true })}
         placeholder="2010"
@@ -93,12 +97,13 @@ const MovieForm = ({ onAdd }: MovieFormProps) => {
         </p>
       )}
 
-      {/* save button */}
+      {/* Prevent another submission while the save is in progress. */}
       <button
         type="submit"
-        className="mt-6 cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-semibold text-white transition hover:bg-red-700"
+        disabled={isSubmitting}
+        className="mt-6 cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
       >
-        Save movie
+        {isSubmitting ? "Saving…" : "Save movie"}
       </button>
     </form>
   );

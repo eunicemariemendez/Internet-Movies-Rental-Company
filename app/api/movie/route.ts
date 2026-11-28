@@ -1,13 +1,15 @@
-import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
-import type { Movie } from "@/data/movies";
 
-export const dynamic = "force-dynamic";
+
+import { connection, NextResponse } from "next/server";
+import { requireMovieAccess } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 
 const MOVIE_COLUMNS = "id, title, actors, release_year";
 
-// GET return all movies from Supabase
+// Return the current movie catalogue to all visitors.
 export async function GET() {
+  await connection();
+
   try {
     const { data, error } = await supabase
       .from("movies")
@@ -16,25 +18,27 @@ export async function GET() {
 
     if (error) {
       return NextResponse.json(
-        { error: "Failed to fetch movies from Supabase.", details: error.message },
+        { error: "Could not load movies from Supabase." },
         { status: 500 },
       );
     }
 
-    return NextResponse.json((data ?? []) as Movie[], { status: 200 });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    return NextResponse.json(data ?? []);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to fetch movies from Supabase.", details: message },
+      { error: "Could not load movies from Supabase." },
       { status: 500 },
     );
   }
 }
 
-// POST add a new movie to Supabase
+// Verify the session before accepting a new movie.
 export async function POST(request: Request) {
-  let body: unknown;
+  const client = await requireMovieAccess(request, "staff");
+  if (client instanceof NextResponse) return client;
 
+  // Read the JSON body before checking each movie field.
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
@@ -44,9 +48,9 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!body || typeof body !== "object") {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json(
-      { error: "Invalid request payload." },
+      { error: "Send the movie details as a JSON object." },
       { status: 400 },
     );
   }
@@ -55,49 +59,42 @@ export async function POST(request: Request) {
 
   if (typeof title !== "string" || title.trim() === "") {
     return NextResponse.json(
-      { error: "Title must be a non-empty string." },
+      { error: "Enter a movie title." },
       { status: 400 },
     );
   }
 
-  if (
-    !Array.isArray(actors) ||
-    !actors.every((actor) => typeof actor === "string")
-  ) {
+  if (!Array.isArray(actors) || !actors.every((name) => typeof name === "string")) {
     return NextResponse.json(
-      { error: "Actors must be an array of strings." },
+      { error: "Actors must be a list of names." },
       { status: 400 },
     );
   }
 
-  const cleanActors = actors
-    .map((name) => name.trim())
-    .filter((name) => name !== "");
-
+  const cleanActors = actors.map((name) => name.trim()).filter(Boolean);
   if (cleanActors.length === 0) {
     return NextResponse.json(
-      { error: "At least one actor is required." },
+      { error: "Enter at least one actor." },
       { status: 400 },
     );
   }
 
-  const currentYear = new Date().getFullYear();
+  const latestYear = new Date().getFullYear() + 5;
   if (
     typeof release_year !== "number" ||
     !Number.isInteger(release_year) ||
     release_year < 1888 ||
-    release_year > currentYear + 5
+    release_year > latestYear
   ) {
     return NextResponse.json(
-      {
-        error: `Release year must be a whole number between 1888 and ${currentYear + 5}.`,
-      },
+      { error: `Enter a whole release year between 1888 and ${latestYear}.` },
       { status: 400 },
     );
   }
 
+  // Save the cleaned values using the signed-in user's database permissions.
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from("movies")
       .insert({
         title: title.trim(),
@@ -109,19 +106,15 @@ export async function POST(request: Request) {
 
     if (error || !data) {
       return NextResponse.json(
-        {
-          error: "Failed to add movie in Supabase.",
-          details: error?.message ?? "No movie returned from Supabase.",
-        },
+        { error: "Could not save the movie in Supabase." },
         { status: 500 },
       );
     }
 
-    return NextResponse.json(data as Movie, { status: 201 });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    return NextResponse.json(data, { status: 201 });
+  } catch {
     return NextResponse.json(
-      { error: "Failed to add movie in Supabase.", details: message },
+      { error: "Could not save the movie in Supabase." },
       { status: 500 },
     );
   }
