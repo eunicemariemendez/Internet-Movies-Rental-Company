@@ -24,22 +24,24 @@ const MovieCard = ({ movie, signedIn, onEdit }: MovieCardProps) => {
   return (
     <article className="rounded-2xl bg-white p-6 shadow-md">
       {/* movie title */}
-      <h3 className="mb-2 text-lg font-bold">{movie.title}</h3>
+      <h3 className="mb-2 text-2xl font-bold">{movie.title}</h3>
 
       {/* release year badge */}
-      <span className="mb-3 inline-block rounded-full bg-red-600 px-3 py-1 text-xs text-white">
+      <span className="mb-3 inline-block rounded-full bg-red-600 px-4 py-1 text-sm text-white">
         {movie.release_year}
       </span>
 
       {/* the actors on one line */}
-      <p className="mb-4 text-sm text-neutral-500">{movie.actors.join(", ")}</p>
+      <p className="mb-4 text-base text-neutral-500">
+        {movie.actors.join(", ")}
+      </p>
 
       {/* link and button, only for the users who are allowed to see them */}
       <div className="flex items-center gap-4">
         {signedIn && (
           <Link
             href={"/movie/" + movie.id}
-            className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+            className="text-base font-medium text-emerald-600 hover:text-emerald-700"
           >
             View details
           </Link>
@@ -47,7 +49,7 @@ const MovieCard = ({ movie, signedIn, onEdit }: MovieCardProps) => {
         {onEdit && (
           <button
             onClick={() => onEdit(movie)}
-            className="cursor-pointer text-sm font-medium text-red-600 hover:text-red-700"
+            className="cursor-pointer text-base font-medium text-red-600 hover:text-red-700"
           >
             Edit
           </button>

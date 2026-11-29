@@ -19,12 +19,12 @@ const NavBar = () => {
         aria-label="Main navigation"
         className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 md:flex-row md:items-center md:justify-between"
       >
-        <Link href="/" className="text-2xl font-bold text-red-600">
+        <Link href="/" className="text-3xl font-bold text-red-600">
           IMR
         </Link>
 
         {/* links to the movies list and the contact info */}
-        <div className="flex flex-wrap gap-6 text-sm font-medium">
+        <div className="flex flex-wrap gap-8 text-lg font-medium">
           <Link href="/" className="hover:underline">
             Movies
           </Link>
