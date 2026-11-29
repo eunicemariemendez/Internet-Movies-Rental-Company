@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
-import type { Movie } from "@/data/movies";
 
-export const dynamic = "force-dynamic";
+
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireMovieAccess } from "@/lib/auth";
+import { movieSchema } from "@/schemas/movie";
 
 const MOVIE_COLUMNS = "id, title, actors, release_year";
 
@@ -10,60 +11,65 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-function parseMovieId(rawId: string): number | null {
-  if (!/^\d+$/.test(rawId)) {
-    return null;
-  }
-  const parsed = Number(rawId);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    return null;
-  }
-  return parsed;
+// Reuse the form's title and year rules. The API receives actors as an array.
+const movieUpdateSchema = z
+  .object({
+    title: movieSchema.shape.title,
+    actors: z
+      .array(z.string().trim())
+      .transform((names) => names.filter(Boolean))
+      .pipe(z.array(z.string()).min(1, "Enter at least one actor.")),
+    release_year: movieSchema.shape.release_year,
+  })
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+// Accept positive whole-number IDs from the URL.
+function parseMovieId(value: string): number | null {
+  const id = Number(value);
+  return /^\d+$/.test(value) && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-// GET return movie from Supabase
-export async function GET(_request: Request, { params }: RouteContext) {
-  const { id } = await params;
-  const movieId = parseMovieId(id);
+// A signed-in user can view one movie.
+export async function GET(request: Request, { params }: RouteContext) {
+  const client = await requireMovieAccess(request, "staff");
+  if (client instanceof NextResponse) return client;
 
-  if (movieId === null) {
+  const id = parseMovieId((await params).id);
+  if (id === null) {
     return NextResponse.json({ error: "Invalid movie ID." }, { status: 400 });
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from("movies")
       .select(MOVIE_COLUMNS)
-      .eq("id", movieId)
+      .eq("id", id)
       .maybeSingle();
 
-    if (error) {
-      return NextResponse.json(
-        { error: "Failed to fetch movie from Supabase.", details: error.message },
-        { status: 500 },
-      );
-    }
-
+    if (error) throw error;
     if (!data) {
       return NextResponse.json({ error: "Movie not found." }, { status: 404 });
     }
 
-    return NextResponse.json(data as Movie, { status: 200 });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    return NextResponse.json(data);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to fetch movie from Supabase.", details: message },
+      { error: "Could not load the movie from Supabase." },
       { status: 500 },
     );
   }
 }
 
-// PATCH edit existing movie in Supabase
+// An admin can update one or more fields on an existing movie.
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const { id } = await params;
-  const movieId = parseMovieId(id);
+  const client = await requireMovieAccess(request, "admin");
+  if (client instanceof NextResponse) return client;
 
-  if (movieId === null) {
+  const id = parseMovieId((await params).id);
+  if (id === null) {
     return NextResponse.json({ error: "Invalid movie ID." }, { status: 400 });
   }
 
@@ -77,149 +83,66 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     );
   }
 
-  if (!body || typeof body !== "object") {
+  const result = movieUpdateSchema.safeParse(body);
+  if (!result.success) {
     return NextResponse.json(
-      { error: "Invalid request payload." },
-      { status: 400 },
-    );
-  }
-
-  const { title, actors, release_year } = body as Record<string, unknown>;
-  const updates: Partial<Omit<Movie, "id">> = {};
-
-  if (title !== undefined) {
-    if (typeof title !== "string" || title.trim() === "") {
-      return NextResponse.json(
-        { error: "Title must be a non-empty string." },
-        { status: 400 },
-      );
-    }
-    updates.title = title.trim();
-  }
-
-  if (actors !== undefined) {
-    if (
-      !Array.isArray(actors) ||
-      !actors.every((actor) => typeof actor === "string")
-    ) {
-      return NextResponse.json(
-        { error: "Actors must be an array of strings." },
-        { status: 400 },
-      );
-    }
-
-    const cleanActors = actors
-      .map((name) => name.trim())
-      .filter((name) => name !== "");
-
-    if (cleanActors.length === 0) {
-      return NextResponse.json(
-        { error: "At least one actor is required." },
-        { status: 400 },
-      );
-    }
-    updates.actors = cleanActors;
-  }
-
-  if (release_year !== undefined) {
-    const currentYear = new Date().getFullYear();
-    if (
-      typeof release_year !== "number" ||
-      !Number.isInteger(release_year) ||
-      release_year < 1888 ||
-      release_year > currentYear + 5
-    ) {
-      return NextResponse.json(
-        {
-          error: `Release year must be a whole number between 1888 and ${currentYear + 5}.`,
-        },
-        { status: 400 },
-      );
-    }
-    updates.release_year = release_year;
-  }
-
-  if (Object.keys(updates).length === 0) {
-    return NextResponse.json(
-      {
-        error:
-          "Provide at least one field to update (title, actors, or release_year).",
-      },
+      { error: result.error.issues[0]?.message ?? "Invalid movie details." },
       { status: 400 },
     );
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from("movies")
-      .update(updates)
-      .eq("id", movieId)
+      .update(result.data)
+      .eq("id", id)
       .select(MOVIE_COLUMNS)
       .maybeSingle();
 
-    if (error) {
-      return NextResponse.json(
-        {
-          error: "Failed to update movie in Supabase.",
-          details: error.message,
-        },
-        { status: 500 },
-      );
-    }
-
+    if (error) throw error;
     if (!data) {
       return NextResponse.json({ error: "Movie not found." }, { status: 404 });
     }
 
-    return NextResponse.json(data as Movie, { status: 200 });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    return NextResponse.json(data);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to update movie in Supabase.", details: message },
+      { error: "Could not update the movie in Supabase." },
       { status: 500 },
     );
   }
 }
 
-// DELETE
-export async function DELETE(_request: Request, { params }: RouteContext) {
-  const { id } = await params;
-  const movieId = parseMovieId(id);
+// An admin can delete one movie by its ID.
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const client = await requireMovieAccess(request, "admin");
+  if (client instanceof NextResponse) return client;
 
-  if (movieId === null) {
+  const id = parseMovieId((await params).id);
+  if (id === null) {
     return NextResponse.json({ error: "Invalid movie ID." }, { status: 400 });
   }
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from("movies")
       .delete()
-      .eq("id", movieId)
+      .eq("id", id)
       .select(MOVIE_COLUMNS)
       .maybeSingle();
 
-    if (error) {
-      return NextResponse.json(
-        {
-          error: "Failed to delete movie from Supabase.",
-          details: error.message,
-        },
-        { status: 500 },
-      );
-    }
-
+    if (error) throw error;
     if (!data) {
       return NextResponse.json({ error: "Movie not found." }, { status: 404 });
     }
 
+    return NextResponse.json({
+      message: "Movie deleted successfully.",
+      movie: data,
+    });
+  } catch {
     return NextResponse.json(
-      { message: "Movie deleted successfully.", movie: data as Movie },
-      { status: 200 },
-    );
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: "Failed to delete movie from Supabase.", details: message },
+      { error: "Could not delete the movie from Supabase." },
       { status: 500 },
     );
   }

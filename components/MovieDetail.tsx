@@ -1,108 +1,106 @@
 /*
-File name: MovieDetail.tsx
 Author: Eunice Mendez
-Date: November 22, 2026
-
-Overview: This file shows the page for one movie, only for signed in users.
-Inputs: It gets one prop, id, from the page address.
-Processing: It asks Supabase who is logged in, and if nobody is, it sends the person to the login page. If someone is signed in, it
-asks the API at /api/movies/id for that movie and handles the loading, error and not found cases.
-Output: It shows the title, release year and actors of the movie, or a message that it is loading, that it failed or that the movie
-wasn't found.
+Authentication integration: Rupinder Kaur
+Date: November 28, 2026
+This component displays the details of a single movie.
+It receives the movie ID from the page and reads the current Supabase session.
+It redirects guests to sign-in and sends the user's access token when loading the movie.
+It displays the movie's title, actors, and release year, or a loading or error message.
 */
 
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { useEffect, useState } from "react";
 import type { Movie } from "@/data/movies";
+import { useSession } from "@/lib/use-session";
 
-// describe the props received from the page
 interface MovieDetailProps {
   id: string;
 }
 
-const MovieDetail = ({ id }: MovieDetailProps) => {
+interface MovieResult {
+  id: string;
+  token: string;
+  movie?: Movie;
+  error?: string;
+}
+
+export default function MovieDetail({ id }: MovieDetailProps) {
   const router = useRouter();
+  const session = useSession();
+  const token = session?.access_token;
+  const [result, setResult] = useState<MovieResult>();
 
-  // this is the state, the movie and what is happening
-  const [movie, setMovie] = useState<Movie | null>(null);
-  const [signedIn, setSignedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState("");
-
-  // the guard, nobody logged in means go to the login page
+  // Wait for the session check before redirecting guests.
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) {
-        router.replace("/login");
-      } else {
-        setSignedIn(true);
-      }
-    });
-  }, [router]);
+    if (session === null) router.replace("/login");
+  }, [router, session]);
 
-  // once we know someone is signed in, ask the API for this movie
+  // Load this movie using the current user's access token.
   useEffect(() => {
-    if (!signedIn) return;
+    if (!token) return;
 
-    const loadMovie = async () => {
-      const response = await fetch("/api/movies/" + id);
+    const controller = new AbortController();
+    const accessToken = token;
 
-      if (response.status === 404) {
-        setNotFound(true);
-      } else if (!response.ok) {
-        setLoadError("The server refused it (" + response.status + ").");
-      } else {
-        const data: Movie = await response.json();
-        setMovie(data);
+    async function loadMovie() {
+      try {
+        const response = await fetch(`/api/movie/${encodeURIComponent(id)}`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error ?? "Could not load the movie.");
+        }
+
+        const movie: Movie = await response.json();
+        if (!controller.signal.aborted) {
+          setResult({ id, token: accessToken, movie });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setResult({
+            id,
+            token: accessToken,
+            error: error instanceof Error ? error.message : "Could not load the movie.",
+          });
+        }
       }
-      setLoading(false);
-    };
+    }
 
-    loadMovie();
-  }, [signedIn, id]);
+    void loadMovie();
+    return () => controller.abort();
+  }, [id, token]);
 
-  // waiting, error and not-found messages
-  if (!signedIn || loading) {
-    return <p className="text-neutral-500">Loading movie…</p>;
-  }
-  if (loadError) {
-    return <p className="text-red-600">{loadError}</p>;
-  }
-  if (notFound || !movie) {
-    return (
-      <div>
-        <p className="mb-4">That movie was not found.</p>
-        <Link href="/" className="text-emerald-600 hover:text-emerald-700">
-          Back to the list
-        </Link>
-      </div>
-    );
+  // Only display a result that belongs to this movie and session.
+  if (!token || result?.id !== id || result.token !== token) {
+    return <p role="status">Loading movie…</p>;
   }
 
-  // the movie's details
+  const { movie, error } = result;
+
   return (
     <section>
-      <Link
-        href="/"
-        className="text-sm text-emerald-600 hover:text-emerald-700"
-      >
-        &larr; Back to the list
+      <Link href="/" className="text-sm text-emerald-600 hover:underline">
+        ← Back to the movie list
       </Link>
 
-      <h1 className="mb-4 mt-4 text-2xl font-bold">{movie.title}</h1>
-
-      <p className="text-sm text-neutral-500">Release year</p>
-      <p className="mb-4">{movie.release_year}</p>
-
-      <p className="text-sm text-neutral-500">Actors</p>
-      <p>{movie.actors.join(", ")}</p>
+      {movie ? (
+        <>
+          <h1 className="mb-4 mt-4 text-2xl font-bold">{movie.title}</h1>
+          <p className="text-sm font-medium">Release year</p>
+          <p className="mb-4">{movie.release_year}</p>
+          <p className="text-sm font-medium">Actors</p>
+          <p>{movie.actors.join(", ")}</p>
+        </>
+      ) : (
+        <p role="alert" className="mt-4 text-red-700">{error}</p>
+      )}
     </section>
   );
-};
-
-export default MovieDetail;
+}
