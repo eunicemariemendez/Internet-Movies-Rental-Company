@@ -1,12 +1,25 @@
-
+/*
+Author: Lexter Paule
+Date: November 25, 2026
+This file defines the API route handlers for the movie collection at /api/movie.
+It receives HTTP GET requests with no parameters and HTTP POST requests with a JSON movie payload.
+It loads the public movie catalogue from Supabase on GET, and verifies staff access, validates fields, and inserts a new movie on POST.
+It returns JSON responses containing the movie list, the newly created movie record, or descriptive HTTP error messages.
+*/
 
 import { connection, NextResponse } from "next/server";
 import { requireMovieAccess } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
+// Database columns returned for every movie query.
 const MOVIE_COLUMNS = "id, title, actors, release_year";
 
-// Return the current movie catalogue to all visitors.
+/*
+Handles GET requests to retrieve the full movie catalogue for all visitors.
+It receives no request parameters.
+It opts into dynamic request handling with connection() and queries all rows from the Supabase movies table ordered by ascending ID.
+It returns a JSON array of movie records (200), or a 500 error response if the query fails.
+*/
 export async function GET() {
   await connection();
 
@@ -32,7 +45,12 @@ export async function GET() {
   }
 }
 
-// Verify the session before accepting a new movie.
+/*
+Handles POST requests to add a new movie to the catalogue.
+It receives the incoming Request object containing a JSON payload with title, actors, and release_year.
+It verifies staff-level access, validates and cleans all movie fields, and inserts the new row into Supabase using the signed-in user's permissions.
+It returns a JSON response with the created movie record (201), an auth error response, or a 400 or 500 error.
+*/
 export async function POST(request: Request) {
   const client = await requireMovieAccess(request, "staff");
   if (client instanceof NextResponse) return client;

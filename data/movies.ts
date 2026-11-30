@@ -1,3 +1,16 @@
+/*
+Author: Lexter Paule
+Date: November 25, 2026
+This file defines the Movie data type and a starter list of sample movies.
+It receives no inputs or external dependencies.
+It declares the Movie interface and initializes an array of five starter movie records.
+It exports the Movie type and starterMovies array for use across the application.
+*/
+
+/*
+Defines the structure of a single movie record used across the application.
+It specifies the numeric ID, movie title, list of actor names, and release year.
+*/
 export interface Movie {
   id: number;
   title: string;
@@ -5,6 +18,10 @@ export interface Movie {
   release_year: number;
 }
 
+/*
+Provides a default array of five sample Movie records.
+It supplies initial movie data containing IDs, titles, cast lists, and release years.
+*/
 export const starterMovies: Movie[] = [
   {
     id: 1,
