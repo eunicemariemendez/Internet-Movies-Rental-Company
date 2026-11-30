@@ -1,4 +1,16 @@
+/*
+File name: globals.css
+Author: Eunice Mendez
+Date: November 21, 2026
 
+Overview: This file holds the styles for the whole portal.
+Inputs: It doesn't take any inputs, it is only read by layout.tsx.
+Processing: The import line loads Tailwind, and Tailwind then creates the classes that I use in my components, like bg-white and
+rounded-2xl. The colours and spacing are written in the class names, so no other CSS is needed here.
+Output: Every page gets the Tailwind styles, so the cards, forms, navbar and footer are styled.
+*/
+
+@import "tailwindcss";
 
 
 @import "tailwindcss";

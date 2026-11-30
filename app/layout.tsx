@@ -2,10 +2,12 @@
 Author: Eunice Mendez
 Date: November 21, 2026
 
-Overview: This component creates the main layout for the IMR movie portal. 
-Input: it gets one prop, children and the pages that are being shown.
-Processing: it puts the NavBar on top and the Footer at the bottom so they dont have to be added on every page. 
-Output: it shows a light gray page with the dark navbar and footer around the page content.
+Overview: This file creates the main layout for the IMR movie portal.
+Inputs: It gets one prop, children, which is the page that is being shown.
+Processing: It puts the NavBar on top and the Footer at the bottom, so they don't have to be added on every page. The page
+content goes in the middle and it has a maximum width so it looks good on big screens.
+Output: It shows a light gray page with the dark navbar and footer around the page content.
+
 
 */
 
@@ -26,7 +28,7 @@ export const metadata: Metadata = {
   description: "View and manage movies at the Internet Movies Rental Company.",
 };
 
-//arange the navigation, page content and footer
+//arrange the navbar, page content and footer
 const RootLayout = ({ children }: RootLayoutProps) => {
   return (
     <html lang="en">

@@ -100,7 +100,8 @@ export default function MovieBoard() {
           .abortSignal(controller.signal)
           .maybeSingle();
 
-        if (error || !data) throw new Error("Could not load your account role.");
+        if (error || !data)
+          throw new Error("Could not load your account role.");
         if (!controller.signal.aborted) {
           setProfile({ userId: accountId, role: data.role });
         }
@@ -172,7 +173,9 @@ export default function MovieBoard() {
         token,
       );
 
-      setMovies((list) => list.map((movie) => (movie.id === id ? updated : movie)));
+      setMovies((list) =>
+        list.map((movie) => (movie.id === id ? updated : movie)),
+      );
       setEditing(undefined);
     });
   }
@@ -234,12 +237,20 @@ export default function MovieBoard() {
       </div>
 
       {currentProfile?.error && (
-        <p role="alert" className="mb-4 text-red-700">{currentProfile.error}</p>
+        <p role="alert" className="mb-4 text-red-700">
+          {currentProfile.error}
+        </p>
       )}
       {actionError && (
-        <p role="alert" className="mb-4 text-red-700">{actionError}</p>
+        <p role="alert" className="mb-4 text-red-700">
+          {actionError}
+        </p>
       )}
-      {busy && <p role="status" className="mb-4">Working…</p>}
+      {busy && (
+        <p role="status" className="mb-4">
+          Working…
+        </p>
+      )}
 
       {session && !loading && !loadError && (
         <fieldset disabled={busy}>
@@ -258,7 +269,9 @@ export default function MovieBoard() {
       )}
 
       {loadError ? (
-        <p role="alert" className="text-red-700">{loadError}</p>
+        <p role="alert" className="text-red-700">
+          {loadError}
+        </p>
       ) : (
         <MovieList
           movies={movies}
@@ -269,6 +282,7 @@ export default function MovieBoard() {
               ? (movie) => setEditing({ userId, movie })
               : undefined
           }
+          onDelete={isAdmin && !busy ? deleteMovie : undefined}
         />
       )}
     </section>
