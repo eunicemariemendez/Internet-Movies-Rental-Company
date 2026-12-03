@@ -21,7 +21,8 @@ export default function LoginForm() {
   // Check the submitted credentials with Supabase.
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
 
     setErrorMessage("");
     setIsSigningIn(true);
@@ -37,6 +38,7 @@ export default function LoginForm() {
         return;
       }
 
+      form.reset();
       router.replace("/");
     } catch {
       setErrorMessage("Could not connect. Please try again.");
